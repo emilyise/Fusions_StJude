@@ -375,6 +375,67 @@ for (x in seq_along(toplot)) {
 }
 ```
 
+
+Breakpoints for PDX SJEWS001321_X1 
+```{r}
+# load metadata
+mymeta <- read.csv("../../rnaseq_to_fusion/SAMPLE_INFO.csv")
+
+mymeta %<>%
+  # subset to RNA-seq
+  filter(sequencing_type == "RNA-Seq") %>%
+  # subset to Ewing 
+  filter(sj_long_disease_name == "Ewing Sarcoma") %>%
+  # BAMs 
+  filter(file_type == "BAM")
+
+# how many unique ids do I have
+length(unique(mymeta$subject_name))
+
+# and get xenografts
+x.meta <- mymeta %>%
+  filter(sample_type == "Xenograft")
+
+length(unique(x.meta$subject_name))
+
+# get sample names to pull files 
+ews_sample_ids <- unique(x.meta$sample_name)
+
+#####
+# get arriba fusion files
+a.fus <- c(list.files("../../rnaseq_to_fusion/results/arriba/", full.names = T), 
+           c(list.files("../../rnaseq_to_fusion/results2/arriba/", full.names = T)))
+
+a.fus <- a.fus[-c(grep("discarded", a.fus))]
+all.a.fus <- unlist(lapply(a.fus, function(x) {
+  foo <- strsplit(x, "\\.")[[1]][5]
+  bar <- strsplit(foo, "//")[[1]][2]
+  bar}))
+
+## subset to arriba ews results
+ews.a.fus <- which(all.a.fus %in% ews_sample_ids)
+ews.a.fus <- a.fus[ews.a.fus]
+
+## read files
+arx.list <- lapply(ews.a.fus, function(x) read.delim(x))
+ids <- unlist(lapply(ews.a.fus, function(x) {
+  foo <- strsplit(x, "\\.")[[1]][5]
+  bar <- strsplit(foo, "//")[[1]][2]
+  bar}))
+names(arx.list) <- ids
+
+# make into one df
+bp.df <- rbindlist(arx.list, idcol = "SampleID") %>%
+  rename(gene1 = X.gene1)
+
+# find recip
+bp.df %<>% filter(SampleID == "SJEWS001321_X1")
+
+ews.x.pairs <- bp.df %>% 
+  filter(gene1 == "EWSR1" | gene2 == "EWSR1")
+```
+
+
 Fusion Type (get from WGS)
 ```{r}
 ###############################
