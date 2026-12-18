@@ -1,0 +1,47 @@
+---
+title: "WGS_St_Jude_EwS"
+output: html_document
+date: "2026-12-16"
+---
+
+# check gemome line 38
+
+```{r, Set Up}
+set.seed(5014)
+
+# loading libraries
+library(tidyverse)
+library(magrittr)
+library(ggplot2)
+library(StructuralVariantAnnotation)
+
+```
+
+```{r, Loading Data}
+#####
+# get manta sv files & names
+r.list <- paste0("results_", 1:2)
+
+f.data <- unlist(lapply(r.list, function(x){
+  foo <- list.files(paste0("../../wgs_to_fusion/", x, "/variant_calling/manta"),
+                           pattern = "\\.vcf\\.gz$", recursive = T, 
+                           full.names = T)
+  foo
+}))
+
+f.names <- unlist(lapply(f.data, function(x) {
+  foo <- strsplit(x, "/")[[1]][7]
+  foo
+}))
+names(f.data) <- f.names
+
+# read files 
+bp_list <- lapply(f.data, function(f) {
+  vcf <- VariantAnnotation::readVcf(f, "hg38")
+  vcf <- c(breakpointRanges(vcf))
+  vcf
+})
+
+
+```
+
