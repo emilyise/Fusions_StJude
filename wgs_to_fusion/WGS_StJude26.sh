@@ -70,4 +70,5 @@ nextflow run nf-core/sarek \
     --genome GATK.GRCh38 \
     --tools "manta" \
     -work-dir "$P_DIR/work" \
-    -c "$P_DIR/custom.config"
+    -c "$P_DIR/custom.config" \
+    -resume 160a4aba-0af2-405c-a4e1-0ebc09bc0e29
