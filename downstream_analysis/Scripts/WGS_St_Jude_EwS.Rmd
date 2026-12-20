@@ -4,7 +4,6 @@ output: html_document
 date: "2026-12-16"
 ---
 
-# check gemome line 38
 
 ```{r, Set Up}
 set.seed(5014)
@@ -20,7 +19,7 @@ library(StructuralVariantAnnotation)
 ```{r, Loading Data}
 #####
 # get manta sv files & names
-r.list <- paste0("results_", 1:3)
+r.list <- paste0("results_", 1:4)
 
 f.data <- unlist(lapply(r.list, function(x){
   foo <- list.files(paste0("../../wgs_to_fusion/", x, "/variant_calling/manta"),
@@ -58,39 +57,89 @@ loc.fev <- c("chr2", 218981087, 218985184)
 ews.buds <- list(FLI1 = loc.fli1, ERG = loc.erg, ETV1 = loc.etv1,
                  ETV4 = loc.etv4, FEV = loc.fev)
 
-# find EWSR1 fusions
-f.ewsr1 <- lapply(bp_list, function(x){
-  as.data.frame(partner(x)) %>% 
-    filter(seqnames == loc.ewsr1[1],
-           start >= loc.ewsr1[2], 
-           start <= loc.ewsr1[3],
-           svtype == "BND")
-}) %>%
-  bind_rows(.id = "sample")
+# function to label ews partner 
+label_partner <- function(chr, pos) {
+  ## start with vector to store result 
+  out <- rep(NA_character_, length(chr))
+  ## loop over partners
+  for (bud in names(ews.buds)) {
+    buddy <- ews.buds[[bud]]
+    ## define a hit if it's the right chr and position
+    hit <- sub("^chr", "", chr) == sub("^chr", "", buddy[1]) &
+           pos >= as.numeric(buddy[2]) & pos <= as.numeric(buddy[3])
+    out[hit %in% TRUE] <- bud
+  }
+  out
+}
 
-############################
-## working stuff
-############################
-# look at samples without 11::22
-## samples with EWSR1::FLI1 detected 
-s.fli1 <- unique(can.fli1$sample)
-## samples without EWSR1::FLI1 detected
-find.fus <- names(bp_list[! names(bp_list) %in% s.fli1])
+# function to find poisitions in EWSR1
+in_ews <- function(chr, pos) {
+  sub("^chr", "", chr) == sub("^chr", "", loc.ewsr1[1]) &
+    pos >= as.numeric(loc.ewsr1[2]) & pos <= as.numeric(loc.ewsr1[3])
+}
 
-can.erg <- lapply(bp_list, function(x){
-  as.data.frame(partner(x)) %>% 
-    filter(seqnames == "chr21",
-           start >= 38380027, 
-           start <= 38661780,
-           svtype == "BND",
-           grepl("chr22", ALT))
-}) %>%
-  bind_rows(.id = "sample") 
-s.erg <- unique(can.erg$sample)
+# find breakpoint records within EWSR1
+f.ewsr1 <- lapply(bp_list, as.data.frame) %>%
+  ## makes sample column
+  bind_rows(.id = "sample") %>%
+  ## get only the breakend records
+  filter(svtype == "BND") %>%
+  mutate(chr = as.character(seqnames),
+         mate_chr = sub(".*[\\[\\]]([^:\\[\\]]+):[0-9]+[\\[\\]].*", "\\1", 
+                        ALT, perl = TRUE),
+         mate_pos = as.numeric(sub(".*[\\[\\]][^:\\[\\]]+:([0-9]+)[\\[\\]].*", "\\1", 
+                                   ALT, perl = TRUE)),
+    ## and this part is to get both sides 
+    self_ews = in_ews(chr, start),
+    mate_ews = in_ews(mate_chr, mate_pos))
+ 
+ # whichever end is NOT EWSR1 is the partner
+f.ewsr1 %<>% filter(self_ews | mate_ews) %>%
+  mutate(partner_chr   = ifelse(self_ews, mate_chr, chr),
+         partner_pos   = ifelse(self_ews, mate_pos, start),
+         partner_gene  = label_partner(partner_chr, partner_pos),
+         rearrangement = ifelse(is.na(partner_gene), NA_character_,
+                                paste0("EWSR1::", partner_gene)))
 
-## resolve duplicated 
-## look at pass/fail
+# now we've got some duplicate records in the samples and NA partners
+## check for samples that don't have a partner identified
+na.only <- f.ewsr1 %>%
+  group_by(sample) %>%
+  filter(all(is.na(partner_gene))) %>%
+  ungroup() %>%
+  arrange(sample)
 
+## I want to write a fail here so I can't forget to check this
+## fail if any sample has only NA partner records
+if (nrow(na.only) > 0) {
+  stop("Samples with only NA partner_gene records: ",
+       paste(unique(na.only$sample), collapse = ", "))}
+
+## if it passes, I can just drop the NA rows 
+f.ewsr1 <- f.ewsr1 %>%
+  filter(!is.na(partner_gene))
+
+## see if we still have duplicates
+## I'm using n >2 because this data includes strandedness
+dups <- f.ewsr1 %>%
+  group_by(sample) %>%
+  filter(n() > 4) %>%
+  ungroup()
+
+## fail if any sample still has duplicate records
+if (nrow(dups) > 0) {
+  stop("Samples with more than 2 records with a known partner: ",
+       paste(unique(dups$sample), collapse = ", "))
+}
+
+# look for samples without EWSR1 BND identified
+found <- unique(f.ewsr1$sample)
+lost <- names(f.data)[! names(f.data) %in% f.ewsr1$sample]
+
+
+###### working ######
+## ok what the heck to do with samples that don't have EWSR1 found...
+## pass/fail
 ```
 
 
