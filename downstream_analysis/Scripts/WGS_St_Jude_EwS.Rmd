@@ -13,6 +13,7 @@ library(tidyverse)
 library(magrittr)
 library(ggplot2)
 library(StructuralVariantAnnotation)
+library(circlize)
 
 ```
 
@@ -136,10 +137,98 @@ if (nrow(dups) > 0) {
 found <- unique(f.ewsr1$sample)
 lost <- names(f.data)[! names(f.data) %in% f.ewsr1$sample]
 
+# lets look at actual patient ID 
+found.id <- unlist(lapply(found, function(x) strsplit(x, "_")[[1]][1]))
+lost.id <- unlist(lapply(lost, function(x) strsplit(x, "_")[[1]][1]))
 
-###### working ######
-## ok what the heck to do with samples that don't have EWSR1 found...
-## pass/fail
+# looks like some of the samples from the same patient have not identified the 
+# fusion, but it has been called in the patient in other samples
+see.mix <- lost[lost.id %in% found.id]
+
+# make a summary table that pulls in the info from the patient from
+# elsewhere but also marks where it's from
+## then I'll check again to see what patients have no EWS translocation called
+## rather than checking what samples have no EWS translocation called 
+
+# make a summary table 
+fus.sum <- f.ewsr1 %>%
+  dplyr::select(sample, rearrangement) %>%
+  mutate(patient = lapply(sample, function(x) strsplit(x, "_")[[1]][1]),
+         from = "self")
+rownames(fus.sum) <- NULL
+
+# add "lost" samples 
+lost.df <- data.frame(lost, rep(NA, length(lost)), lost.id, 
+                      rep(NA, length(lost)))
+colnames(lost.df) <- colnames(fus.sum)
+
+# fill in rearrangement where possible
+for(i in seq_len(nrow(lost.df))){
+  foo <- fus.sum %>% filter(patient == lost.df$patient[i])
+  foo <- unique(foo$rearrangement)
+  if(length(foo) > 0){
+    lost.df$rearrangement[i] <- foo
+    lost.df$from[i] <- c("other")
+  }
+}
+
+# bind to summary table
+afus.sum <- rbind(fus.sum, lost.df)
 ```
 
+
+```{r, circos plots}
+canon <- paste0("chr", c(1:22, "X", "Y"))
+fix   <- function(x) ifelse(grepl("^chr", x), x, paste0("chr", x))
+
+plot_circos <- function(bp, sample_name) {
+  bp <- bp[bp$svtype == "BND"]
+  bp <- bp[names(bp) < bp$partner]          # one record per event
+  p  <- partner(bp)
+
+  r1 <- data.frame(chr = fix(as.character(seqnames(bp))), start = start(bp), end = end(bp))
+  r2 <- data.frame(chr = fix(as.character(seqnames(p))),  start = start(p),  end = end(p))
+
+  keep <- r1$chr %in% canon & r2$chr %in% canon
+  r1 <- r1[keep, ]; r2 <- r2[keep, ]
+
+  circos.clear()
+  circos.initializeWithIdeogram(species = "hg38", chromosome.index = canon)
+  if (nrow(r1) > 0) circos.genomicLink(r1, r2, col = "#E41A1C99", lwd = 1.5)
+  text(0, 0, sample_name, cex = 1)
+  circos.clear()
+}
+
+# test on one sample first
+plot_circos <- function(bp, sample_name) {
+  p <- partner(bp)                                   # before any subsetting
+
+  keep <- bp$svtype == "BND" & names(bp) < bp$partner  # BND only, one record per event
+  bp <- bp[keep]
+  p  <- p[keep]
+
+  r1 <- data.frame(chr = fix(as.character(seqnames(bp))), start = start(bp), end = end(bp))
+  r2 <- data.frame(chr = fix(as.character(seqnames(p))),  start = start(p),  end = end(p))
+
+  ok <- r1$chr %in% canon & r2$chr %in% canon
+  r1 <- r1[ok, ]; r2 <- r2[ok, ]
+
+  circos.clear()
+  circos.initializeWithIdeogram(species = "hg38", chromosome.index = canon)
+  if (nrow(r1) > 0) circos.genomicLink(r1, r2, col = "#E41A1C99", lwd = 1.5)
+  text(0, 0, sample_name, cex = 1)
+  circos.clear()
+}
+
+plot_circos(bp_list[[3]], names(bp_list)[3])
+
+# pdf("circos_samples.pdf", width = 7, height = 7)
+# for (s in names(bp_list)) plot_circos(bp_list[[s]], s)
+# dev.off()
+```
+
+
+```{r, more figures}
+
+```
 

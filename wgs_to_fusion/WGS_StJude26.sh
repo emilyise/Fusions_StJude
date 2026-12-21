@@ -71,4 +71,4 @@ nextflow run nf-core/sarek \
     --tools "manta" \
     -work-dir "$P_DIR/work" \
     -c "$P_DIR/custom.config" \
-    -resume 0dd74abe-0612-4397-9ffe-330554959460
+    -resume bdc826c9-b312-4fa6-8c92-efe4130c4338
